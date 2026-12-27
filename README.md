@@ -105,7 +105,7 @@ Catatan:
 Jalankan `supabase/seed.sql` setelah membuat akun admin di dashboard Supabase:
 
 - Authentication > Users > Add user > Create new user
-- Email: `admin@ndfbikes.app`
+- Email: `NDFBIKESADM12@gmail.com`
 - Password: minimal 8 karakter
 - Centang **Auto Confirm User**
 
