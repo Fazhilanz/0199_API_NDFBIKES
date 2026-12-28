@@ -191,8 +191,6 @@ Beberapa ketentuan keamanan yang diterapkan:
 
 ## Progress Mingguan (Weekly Progress)
 
-## Progress Mingguan (Weekly Progress)
-
 Berikut adalah linimasa pengembangan backend NDFBIKES berdasarkan tanggal dan riwayat pengerjaan proyek.
 
 ### 📅 Minggu 1 (15 Desember 2026 – 20 Desember 2026)
@@ -259,8 +257,4 @@ Berikut adalah linimasa pengembangan backend NDFBIKES berdasarkan tanggal dan ri
 
 **Dokumentasi Proyek:** NDFBIKES  
 **Acuan Pengembangan:** SRS NDFBIKES v0.2  
-**Backend:** Supabase
-
-**Dokumentasi Proyek:** NDFBIKES\
-**Acuan Pengembangan:** SRS NDFBIKES v0.2\
 **Backend:** Supabase
