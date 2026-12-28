@@ -1,5 +1,3 @@
-gini lhoo dekripsi mengenai progrees tiap minggunya di tambahkan kesini :&#x20;
-
 # NDFBIKES Backend
 
 Backend aplikasi **NDFBIKES (POS Toko Sepeda)** menggunakan Supabase sebagai layanan backend yang mencakup PostgreSQL Database, Authentication, Storage, dan Edge Functions.
