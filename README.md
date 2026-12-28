@@ -1,125 +1,268 @@
-// NDFBIKES Backend
+gini lhoo dekripsi mengenai progrees tiap minggunya di tambahkan kesini :&#x20;
 
-Backend aplikasi NDFBIKES (POS toko sepeda) memakai **Supabase** (PostgreSQL, Auth, Storage, Edge Functions).
-Repo ini berisi skema database, fungsi transaksi/laporan, aturan hak akses, Edge Function manajemen pengguna, dan data awal. Acuan: **SRS NDFBIKES v0.2**.
+# NDFBIKES Backend
 
-## Isi Berkas
+Backend aplikasi **NDFBIKES (POS Toko Sepeda)** menggunakan Supabase sebagai layanan backend yang mencakup PostgreSQL Database, Authentication, Storage, dan Edge Functions.
 
-| Berkas | Fungsi |
-|---|---|
-| `supabase/migrations/20261223000000_init_schema.sql` | Tabel, constraint, index, trigger |
-| `supabase/migrations/20261223000100_functions.sql` | `create_transaction`, `void_transaction`, `is_admin` |
-| `supabase/migrations/20261223000200_rls_and_storage.sql` | Hak akses per peran (RLS) dan bucket foto produk |
-| `supabase/migrations/20261223000300_auth_hardening.sql` | Normalisasi username, cek username tersedia, larangan admin ubah akun sendiri |
-| `supabase/migrations/20261223000400_reports_and_indexes.sql` | RPC ringkasan cashflow, laporan, dan index pencarian/laporan |
-| `supabase/migrations/20261223000500_align_kamus_data.sql` | Penyelarasan kolom/relasi dengan Kamus Data SRS (`password_hash`, `user_id NOT NULL`, `cashflow`, dll.) |
-| `supabase/functions/admin-users/index.ts` | Edge Function CRUD akun pengguna oleh admin |
-| `supabase/seed.sql` | Data awal dan promosi akun admin |
 
-## Skema Database
 
-Skema mengikuti Kamus Data SRS NDFBIKES v0.2 (6 tabel: `users`, `categories`, `products`, `transactions`, `transaction_items`, `cashflow`):
-- `users.password_hash` disimpan sebagai hash dari Supabase Auth (`auth.users.encrypted_password`) dan otomatis disinkronkan saat password diubah/direset.
-- `transactions.user_id` bertipe `NOT NULL` dengan `ON DELETE RESTRICT`; kolom `nama_kasir` tidak ada (nama kasir dibaca lewat relasi `users`).
-- `cashflow.keterangan` nullable dan `cashflow.tanggal` tidak memiliki default di database (tanggal diisi aplikasi/fungsi transaksi).
+Repository ini berisi konfigurasi database, migration, fungsi transaksi dan laporan, aturan keamanan, Edge Function untuk manajemen pengguna, serta data awal aplikasi.
 
-## Prasyarat
 
-Node.js 20 atau lebih baru, Git, VS Code, Docker (untuk Supabase lokal), dan akun Supabase.
 
-## Menjalankan Lokal
+Pengembangan backend mengacu pada **SRS NDFBIKES v0.2**.
 
-```bash
-npx supabase start
-npx supabase db reset
-npx supabase functions serve admin-users
-```
+## Teknologi yang Digunakan
 
-## Autentikasi (Username dan Email Internal)
+- **Supabase PostgreSQL** — Database utama aplikasi.
+- **Supabase Auth** — Autentikasi pengguna dan pengelolaan sesi.
+- **Supabase Storage** — Penyimpanan foto produk.
+- **Supabase Edge Functions** — Pengelolaan akun pengguna oleh Admin.
+- **SQL** — Pembuatan tabel, fungsi database, trigger, dan kebijakan akses.
+- **TypeScript** — Implementasi Edge Function.
 
-SRS meminta register/login memakai **username**, sedangkan Supabase Auth memakai email. Konvensi backend:
-- Email internal akun = `<username>@<USER_EMAIL_DOMAIN>`, default domain `ndfbikes.app`. Contoh username `admin` -> `admin@ndfbikes.app`.
-- Saat register lewat Supabase Auth (`signUpWith(Email)`), kirim metadata `{ "nama": "...", "username": "..." }`. Trigger `handle_new_user` otomatis membuat profil di `public.users` dengan peran **kasir**.
-- Username dinormalisasi huruf kecil tanpa spasi di tepi; validasi format untuk email internal (`a-z`, `0-9`, `.`, `_`, `-`, maksimal 50 karakter) dilakukan lewat RPC/Edge Function.
-- Password minimal **8 karakter** (sesuai REQ-AUTH-3). Pada project Supabase hosted, atur juga Authentication > Providers > Email > Minimum password length = 8.
-- Sebelum register, aplikasi bisa memanggil RPC `is_username_available(p_username)` untuk menampilkan pesan error yang jelas.
-- Logout dilakukan di sisi aplikasi dengan menghapus sesi JWT dan Refresh Token.
+## Struktur Repository
 
-Contoh memanggil RPC:
+| Berkas                                                       | Fungsi                                                              |
+| ------------------------------------------------------------ | ------------------------------------------------------------------- |
+| `supabase/migrations/20261223000000_init_schema.sql`         | Pembuatan tabel, constraint, index, dan trigger.                    |
+| `supabase/migrations/20261223000100_functions.sql`           | Fungsi transaksi, pembatalan transaksi, dan pemeriksaan Admin.      |
+| `supabase/migrations/20261223000200_rls_and_storage.sql`     | Konfigurasi RLS dan bucket foto produk.                             |
+| `supabase/migrations/20261223000300_auth_hardening.sql`      | Normalisasi username, pengecekan username, dan proteksi akun Admin. |
+| `supabase/migrations/20261223000400_reports_and_indexes.sql` | Fungsi laporan, ringkasan cashflow, dan index tambahan.             |
+| `supabase/migrations/20261223000500_align_kamus_data.sql`    | Penyelarasan struktur database dengan Kamus Data SRS.               |
+| `supabase/migrations/20261223000600_*.sql`                   | Migration lanjutan.                                                 |
+| `supabase/functions/admin-users/index.ts`                    | Edge Function untuk manajemen akun pengguna oleh Admin.             |
+| `supabase/seed.sql`                                          | Data awal dan pengaturan akun Admin.                                |
 
-```kotlin
-// Supabase Kotlin SDK
-val tersedia = supabase.postgrest.rpc(
-    "is_username_available",
-    mapOf("p_username" to username)
-)
-```
+## Struktur Database
+
+Database NDFBIKES menggunakan enam tabel utama:
+
+| Tabel               | Keterangan                                                         |
+| ------------------- | ------------------------------------------------------------------ |
+| `users`             | Menyimpan informasi pengguna, username, dan role Admin atau Kasir. |
+| `categories`        | Menyimpan kategori produk.                                         |
+| `products_items`    | Menyimpan informasi produk dan stok.                               |
+| `transactions`      | Menyimpan data transaksi penjualan.                                |
+| `transaction_items` | Menyimpan detail produk pada setiap transaksi.                     |
+| `cashflow`          | Menyimpan catatan pemasukan dan pengeluaran.                       |
+
+Beberapa ketentuan struktur database:
+
+- `users.password_hash` menyimpan hash password dari Supabase Auth, bukan password asli.
+- `transactions.user_id` menggunakan `NOT NULL` dan `ON DELETE RESTRICT`.
+- Nama kasir diperoleh melalui relasi tabel `users`.
+- `cashflow.keterangan` bersifat nullable.
+- `cashflow.tanggal` diisi oleh aplikasi atau fungsi transaksi.
+
+## Autentikasi dan Hak Akses
+
+Sistem autentikasi menggunakan Supabase Auth dengan mekanisme username dan email internal.
+
+
+
+Ketentuan autentikasi:
+
+- Username dikonversi menjadi email internal dengan format `<username>@<USER_EMAIL_DOMAIN>`.
+- Domain email default menggunakan `ndfbikes.app`.
+- Metadata registrasi berisi `nama` dan `username`.
+- Trigger `handle_new_user` membuat profil pengguna secara otomatis dengan role awal `kasir`.
+- Username dinormalisasi menjadi huruf kecil dan tidak memiliki spasi di bagian tepi.
+- Password minimal 8 karakter.
+- RPC `is_username_available(p_username)` digunakan untuk memeriksa ketersediaan username.
+- Logout dilakukan dengan menghapus sesi autentikasi pada aplikasi.
+
+### Role Pengguna
+
+- **Admin:** Memiliki hak akses untuk mengelola data dan fitur administratif.
+- **Kasir:** Memiliki hak akses sesuai kebutuhan operasional transaksi.
+
+### Row Level Security (RLS)
+
+Row Level Security diterapkan pada seluruh tabel untuk membatasi akses berdasarkan identitas dan peran pengguna.
+
+
+
+Fungsi `public.is_admin()` digunakan untuk memeriksa apakah pengguna yang sedang login memiliki role Admin.
+
+## Fungsi Database (RPC)
+
+| Fungsi                                         | Hak Akses   | Keterangan                                                                  |
+| ---------------------------------------------- | ----------- | --------------------------------------------------------------------------- |
+| `create_transaction(p_metode, p_items)`        | Login       | Menyimpan transaksi, mengurangi stok, dan mencatat pemasukan secara atomik. |
+| `void_transaction(p_id)`                       | Admin       | Membatalkan transaksi, mengembalikan stok, dan mencatat pengeluaran.        |
+| `is_admin()`                                   | Login       | Memeriksa role Admin pengguna saat ini.                                     |
+| `is_username_available(p_username)`            | Publik/Anon | Memeriksa ketersediaan username.                                            |
+| `cashflow_summary(p_start, p_end)`             | Admin       | Menghitung pemasukan, pengeluaran, dan saldo.                               |
+| `report_summary(p_start, p_end)`               | Admin       | Menghasilkan ringkasan penjualan dan laba kotor.                            |
+| `report_top_products(p_start, p_end, p_limit)` | Admin       | Menghasilkan daftar produk terlaris.                                        |
+| `report_sales_chart(p_month)`                  | Admin       | Menghasilkan data penjualan harian untuk grafik bulanan.                    |
+
+**Ketentuan laporan dan transaksi:**
+
+- Perhitungan tanggal laporan menggunakan zona waktu `Asia/Jakarta`.
+- Parameter `p_end` dapat bernilai `NULL`.
+- Jika `p_start` dan `p_end` bernilai `NULL`, laporan menggunakan tanggal hari ini.
+- Untuk transaksi tunai, server memvalidasi kecukupan pembayaran dan menyediakan total transaksi sebagai dasar perhitungan kembalian.
+
+## Supabase Storage
+
+Penyimpanan foto produk menggunakan bucket:
+
+
+
+`product-photos`
+
+
+
+Kebijakan akses Storage:
+
+- Foto produk dapat dibaca secara publik.
+- Upload foto hanya diperbolehkan untuk Admin yang terautentikasi.
+- Perubahan foto hanya diperbolehkan untuk Admin yang terautentikasi.
+- Penghapusan foto hanya diperbolehkan untuk Admin yang terautentikasi.
 
 ## Edge Function Manajemen Pengguna
 
-Function `admin-users` membutuhkan header `Authorization: Bearer <access_token admin>`.
-Tambahkan environment variable `USER_EMAIL_DOMAIN` bila domain email internal berbeda dari `ndfbikes.app`.
+Edge Function `admin-users` digunakan untuk mengelola akun pengguna melalui operasi berikut:
 
-Deploy:
+| Operasi          | Keterangan                          |
+| ---------------- | ----------------------------------- |
+| `create`         | Membuat akun Kasir.                 |
+| `update`         | Mengubah informasi akun pengguna.   |
+| `reset_password` | Mengatur ulang password akun Kasir. |
+| `delete`         | Menghapus akun Kasir.               |
 
-```bash
+Ketentuan keamanan:
+
+- Hanya Admin yang dapat menjalankan fungsi ini.
+- Admin tidak dapat mengubah atau menghapus akunnya sendiri.
+- Akun Admin tidak dapat dihapus oleh Admin lainnya.
+- Reset password hanya berlaku untuk akun Kasir.
+- Akun Kasir yang masih memiliki riwayat transaksi tidak dapat dihapus.
+
+### Deployment Edge Function
+```
 npx supabase functions deploy admin-users
 ```
 
-Aksi (body JSON, method POST):
+Function membutuhkan header autentikasi:
+```
+Authorization: Bearer <access_token_admin>
+```
 
-| Aksi | Body | Acuan SRS |
-|---|---|---|
-| Tambah akun | `{"action":"create","nama":"Budi","username":"budi","password":"rahasia123","role":"kasir"}` | REQ-USER-2 |
-| Ubah akun | `{"action":"update","id":"<uuid>","nama":"Budi","username":"budi","role":"admin"}` | REQ-USER-3 |
-| Reset password kasir | `{"action":"reset_password","id":"<uuid>","password":"baru12345"}` | REQ-USER-4 |
-| Hapus akun kasir | `{"action":"delete","id":"<uuid>"}` | REQ-USER-5 |
+Jika menggunakan domain email internal yang berbeda, atur environment variable `USER_EMAIL_DOMAIN`.
 
-Aturan yang dijaga di server:
-- Hanya admin yang boleh memanggil.
-- Admin tidak bisa mengubah atau menghapus akunnya sendiri (REQ-USER-8).
-- Akun admin tidak bisa dihapus oleh sesama admin; reset password hanya untuk akun kasir.
-- Akun kasir yang masih memiliki riwayat transaksi tidak dapat dihapus karena `transactions.user_id` bersifat `NOT NULL ON DELETE RESTRICT`.
-- Daftar dan pencarian pengguna dapat dibaca admin lewat RLS tabel `users`.
+## Instalasi dan Konfigurasi
 
-## Fungsi RPC Database
+### Prasyarat
 
-| Fungsi | Akses | Keterangan |
-|---|---|---|
-| `create_transaction(p_metode, p_items)` | Login | Simpan transaksi, kurangi stok, catat cashflow masuk secara atomik |
-| `void_transaction(p_id)` | Admin | Batalkan transaksi, kembalikan stok, catat cashflow keluar |
-| `is_admin()` | Login | Cek peran pengguna saat ini |
-| `is_username_available(p_username)` | Publik/anon | Cek username belum dipakai saat register |
-| `cashflow_summary(p_start, p_end)` | Admin | Total pemasukan, pengeluaran, saldo; default bulan berjalan |
-| `report_summary(p_start, p_end)` | Admin | Total penjualan, jumlah transaksi, total harga beli, laba kotor |
-| `report_top_products(p_start, p_end, p_limit)` | Admin | Produk terlaris berdasarkan unit terjual (default 5) |
-| `report_sales_chart(p_month)` | Admin | Total penjualan per hari untuk grafik batang satu bulan |
+- Node.js 20 atau lebih baru.
+- Git.
+- Visual Studio Code.
+- Docker.
+- Akun Supabase.
 
-Catatan:
-- Tanggal pada laporan memakai zona waktu `Asia/Jakarta`.
-- `p_end` boleh `NULL` untuk laporan harian; `p_start`/`p_end` keduanya `NULL` memakai hari ini.
-- Untuk transaksi tunai, aplikasi menghitung kembalian dari `total` yang dikembalikan/dihitung server dan menolak pembayaran bila uang diterima kurang dari total (REQ-TRX-7).
+### Menjalankan Supabase secara Lokal
 
-## Seed Akun Admin dan Kategori Awal
+Jalankan perintah berikut pada terminal repository:
+```
+npx supabase start
+```
 
-Jalankan `supabase/seed.sql` setelah membuat akun admin di dashboard Supabase:
+Reset database dan jalankan seluruh migration serta seed:
+```
+npx supabase db reset
+```
 
-- Authentication > Users > Add user > Create new user
-- Email: `NDFBIKESADM12@gmail.com`
-- Password: minimal 8 karakter
-- Centang **Auto Confirm User**
+Menjalankan Edge Function secara lokal:
+```
+npx supabase functions serve admin-users
+```
 
-Seed akan menjadikan akun tersebut admin dan menambahkan kategori awal Sepeda, Sparepart, dan Aksesori.
+## Konfigurasi Keamanan
 
-## Keamanan
+Beberapa ketentuan keamanan yang diterapkan:
 
-- Service role key dan password database tidak boleh masuk repo. Simpan di file `.env` (sudah diabaikan oleh `.gitignore`).
-- RLS adalah penjaga akses utama; menyembunyikan menu di aplikasi saja tidak cukup.
-- Password dikelola oleh Supabase Auth; kolom `users.password_hash` hanya menyimpan hash dari `auth.users.encrypted_password`, bukan password asli.
+- Service Role Key dan password database tidak boleh dimasukkan ke repository.
+- Kredensial sensitif disimpan dalam file `.env` yang diabaikan oleh `.gitignore`.
+- RLS menjadi lapisan utama pengamanan akses database.
+- Pembatasan akses tidak hanya bergantung pada tampilan menu aplikasi.
+- Password dikelola oleh Supabase Auth dan tidak disimpan dalam bentuk teks biasa.
 
-## Progress Mingguan
+## Progress Mingguan (Weekly Progress)
 
-| Minggu | Progress |
-|---|---|
-| 1 | Skema database, fungsi transaksi, RLS, bucket foto |
-| 2 | Penyempurnaan auth (cek username, password min. 8, proteksi akun sendiri), Edge Function manajemen pengguna, RPC laporan dan ringkasan cashflow, index pencarian |
+## Progress Mingguan (Weekly Progress)
+
+Berikut adalah linimasa pengembangan backend NDFBIKES berdasarkan tanggal dan riwayat pengerjaan proyek.
+
+### 📅 Minggu 1 (15 Desember 2026 – 20 Desember 2026)
+
+- **Pembuatan skema database:**
+  - Menyusun struktur enam tabel utama sesuai kebutuhan sistem POS NDFBIKES.
+  - Membuat relasi antar tabel, constraint, index, dan trigger.
+  - Menyiapkan struktur penyimpanan data pengguna, kategori, produk, transaksi, detail transaksi, dan cashflow.
+
+- **Implementasi fungsi transaksi:**
+  - Membuat fungsi `create_transaction` untuk menyimpan transaksi dan mengurangi stok produk secara atomik.
+  - Membuat fungsi `void_transaction` untuk membatalkan transaksi, mengembalikan stok, dan mencatat pengeluaran.
+
+- **Konfigurasi keamanan dan Storage:**
+  - Menerapkan Row Level Security (RLS) untuk mengatur hak akses database.
+  - Membuat bucket `product-photos` untuk penyimpanan foto produk.
+  - Menyiapkan kebijakan akses membaca, mengunggah, mengubah, dan menghapus foto produk.
+
+### 📅 Minggu 2 (22 Desember 2026 – 26 Desember 2026)
+
+- **Penyempurnaan autentikasi dan keamanan:**
+  - Mengimplementasikan normalisasi username.
+  - Membuat fungsi pengecekan ketersediaan username.
+  - Menetapkan ketentuan minimal password 8 karakter.
+  - Menambahkan proteksi agar Admin tidak dapat mengubah atau menghapus akun sendiri.
+
+- **Implementasi Edge Function manajemen pengguna:**
+  - Membuat Edge Function `admin-users`.
+  - Mengimplementasikan operasi pembuatan akun pengguna.
+  - Menambahkan fitur perubahan informasi akun.
+  - Mengimplementasikan reset password akun Kasir.
+  - Menambahkan fitur penghapusan akun dengan validasi hak akses.
+
+- **Implementasi fungsi laporan dan cashflow:**
+  - Membuat RPC `cashflow_summary` untuk menghitung pemasukan, pengeluaran, dan saldo.
+  - Membuat RPC `report_summary` untuk menghasilkan ringkasan penjualan dan laba kotor.
+  - Membuat RPC `report_top_products` untuk memperoleh daftar produk terlaris.
+  - Membuat RPC `report_sales_chart` untuk menyediakan data grafik penjualan harian.
+
+- **Optimasi database:**
+  - Menambahkan index untuk mengoptimalkan proses pencarian data.
+  - Menambahkan index untuk mendukung pengambilan data laporan.
+
+### 📅 Minggu 3 (28 Desember 2026)
+
+- **Integrasi database dengan Supabase Cloud:**
+  - Menghubungkan repository backend dengan project Supabase.
+  - Menginisialisasi dan mengonfigurasi Supabase CLI.
+  - Melakukan deployment migration database ke Supabase Cloud.
+  - Memastikan seluruh migration berhasil diterapkan pada database production.
+
+- **Verifikasi database dan keamanan:**
+  - Memastikan enam tabel utama tersedia melalui Supabase Table Editor.
+  - Memverifikasi penerapan RLS pada seluruh tabel.
+  - Memeriksa fungsi database dan kebijakan akses.
+  - Memastikan bucket `product-photos` beserta kebijakan Storage telah tersedia.
+  - Membuat dan mengonfigurasi akun Admin melalui Supabase Dashboard.
+
+- **Finalisasi konfigurasi backend:**
+  - Memeriksa fungsi `is_admin()` untuk validasi role Admin.
+  - Memastikan konfigurasi backend Supabase siap digunakan oleh aplikasi Android.
+
+---
+
+**Dokumentasi Proyek:** NDFBIKES  
+**Acuan Pengembangan:** SRS NDFBIKES v0.2  
+**Backend:** Supabase
+
+**Dokumentasi Proyek:** NDFBIKES\
+**Acuan Pengembangan:** SRS NDFBIKES v0.2\
+**Backend:** Supabase
