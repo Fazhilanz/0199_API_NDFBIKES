@@ -13,7 +13,7 @@
 //   { "action": "delete", "id": "<uuid>" }
 // =====================================================================
 
-import { createClient } from "jsr:@supabase/supabase-js@2";
+  import { createClient } from "jsr:@supabase/supabase-js@2";
 
 const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -285,6 +285,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
 
       const { error: resetError } = await admin.auth.admin.updateUserById(targetId, {
         password,
+        email_confirm: true,
       });
       if (resetError) {
         return json({ error: "Gagal mereset password: " + resetError.message }, 500);
